@@ -1,0 +1,559 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum ActorSource {
+  MANUAL
+  AI_AGENT
+  MCP
+  SYSTEM
+}
+
+enum EntityType {
+  OWNER_USER
+  ACCOUNT
+  CATEGORY
+  TRANSACTION
+  DEBT
+  RECURRING_RULE
+  TASK
+  REMINDER
+  DOCUMENT
+  ASSET
+  MAINTENANCE_LOG
+  INSURANCE_POLICY
+  JOURNAL_ENTRY
+  DAILY_SUMMARY
+  PENDING_ACTION
+}
+
+enum PendingActionStatus {
+  PENDING
+  EXECUTED
+  CANCELLED
+  EXPIRED
+}
+
+enum AccountType {
+  BANK
+  CASH
+  WALLET
+  CARD
+}
+
+enum CategoryKind {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+  DEBT_PAYMENT
+}
+
+enum DebtStatus {
+  ACTIVE
+  PAID
+}
+
+enum Cadence {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum ReminderCadence {
+  NONE
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum TaskStatus {
+  OPEN
+  DONE
+}
+
+enum ReminderStatus {
+  ACTIVE
+  DONE
+}
+
+enum DocumentStatus {
+  PENDING_UPLOAD
+  ACTIVE
+}
+
+enum JournalEntryType {
+  EVENT
+  NOTE
+  REFLECTION
+  MILESTONE
+}
+
+// ---------------------------------------------------------------------------
+// Identity & Security (4 models)
+// ---------------------------------------------------------------------------
+
+model OwnerUser {
+  id              String    @id @default(uuid()) @db.Uuid
+  email           String    @unique
+  displayName     String    @map("display_name")
+  defaultCurrency String    @default("INR") @map("default_currency") @db.VarChar(3)
+  timezone        String    @default("Asia/Kolkata")
+  totpSecretEnc   String?   @map("totp_secret_enc")
+  totpEnabled     Boolean   @default(false) @map("totp_enabled")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  sessions          Session[]
+  apiTokens         ApiToken[]
+  pendingActions    PendingAction[]
+  activityLogs      ActivityLog[]
+  accounts          Account[]
+  categories        Category[]
+  transactions      Transaction[]
+  debts             Debt[]
+  recurringRules    RecurringRule[]
+  tasks             Task[]
+  reminders         Reminder[]
+  documents         Document[]
+  assets            Asset[]
+  maintenanceLogs   MaintenanceLog[]
+  insurancePolicies InsurancePolicy[]
+  journalEntries    JournalEntry[]
+  dailySummaries    DailySummary[]
+
+  @@map("owner_users")
+}
+
+model OtpChallenge {
+  id         String    @id @default(uuid()) @db.Uuid
+  email      String
+  codeHash   String    @map("code_hash")
+  attempts   Int       @default(0)
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime? @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([email, expiresAt])
+  @@map("otp_challenges")
+}
+
+model Session {
+  id               String    @id @default(uuid()) @db.Uuid
+  ownerId          String    @map("owner_id") @db.Uuid
+  refreshTokenHash String    @unique @map("refresh_token_hash")
+  deviceLabel      String?   @map("device_label")
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt       DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, revokedAt])
+  @@map("sessions")
+}
+
+model ApiToken {
+  id         String    @id @default(uuid()) @db.Uuid
+  ownerId    String    @map("owner_id") @db.Uuid
+  name       String
+  tokenHash  String    @unique @map("token_hash")
+  scopes     String[]
+  expiresAt  DateTime? @map("expires_at") @db.Timestamptz(3)
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz(3)
+  lastUsedAt DateTime? @map("last_used_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, revokedAt])
+  @@map("api_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Safety, Audit & AI Control (3 models)
+// ---------------------------------------------------------------------------
+
+model PendingAction {
+  id         String              @id @default(uuid()) @db.Uuid
+  ownerId    String              @map("owner_id") @db.Uuid
+  source     ActorSource
+  toolName   String              @map("tool_name")
+  targetType EntityType          @map("target_type")
+  targetId   String?             @map("target_id") @db.Uuid
+  payload    Json
+  summary    String
+  status     PendingActionStatus @default(PENDING)
+  expiresAt  DateTime            @map("expires_at") @db.Timestamptz(3)
+  resolvedAt DateTime?           @map("resolved_at") @db.Timestamptz(3)
+  createdAt  DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([status, expiresAt])
+  @@index([ownerId, createdAt])
+  @@map("pending_actions")
+}
+
+model ActivityLog {
+  id              String      @id @default(uuid()) @db.Uuid
+  ownerId         String      @map("owner_id") @db.Uuid
+  source          ActorSource
+  action          String
+  entityType      EntityType  @map("entity_type")
+  entityId        String      @map("entity_id") @db.Uuid
+  before          Json?
+  after           Json?
+  revertedByLogId String?     @map("reverted_by_log_id") @db.Uuid
+  createdAt       DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, entityId, createdAt])
+  @@index([ownerId, createdAt])
+  @@map("activity_logs")
+}
+
+model AiUsageDaily {
+  date         DateTime @id @db.Date
+  requests     Int      @default(0)
+  inputTokens  Int      @default(0) @map("input_tokens")
+  outputTokens Int      @default(0) @map("output_tokens")
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("ai_usage_daily")
+}
+
+// ---------------------------------------------------------------------------
+// Personal Finance (5 models)
+// ---------------------------------------------------------------------------
+
+model Account {
+  id                  String      @id @default(uuid()) @db.Uuid
+  ownerId             String      @map("owner_id") @db.Uuid
+  name                String
+  type                AccountType
+  currency            String      @default("INR") @db.VarChar(3)
+  openingBalanceMinor BigInt      @default(0) @map("opening_balance_minor")
+  archivedAt          DateTime?   @map("archived_at") @db.Timestamptz(3)
+  createdAt           DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner          OwnerUser       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  transactions   Transaction[]
+  recurringRules RecurringRule[]
+
+  @@index([ownerId, archivedAt])
+  @@map("accounts")
+}
+
+model Category {
+  id         String       @id @default(uuid()) @db.Uuid
+  ownerId    String       @map("owner_id") @db.Uuid
+  name       String
+  kind       CategoryKind
+  color      String?
+  archivedAt DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner          OwnerUser       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  transactions   Transaction[]
+  recurringRules RecurringRule[]
+
+  @@unique([ownerId, name, kind])
+  @@index([ownerId, archivedAt])
+  @@map("categories")
+}
+
+model Transaction {
+  id              String          @id @default(uuid()) @db.Uuid
+  ownerId         String          @map("owner_id") @db.Uuid
+  accountId       String?         @map("account_id") @db.Uuid
+  categoryId      String?         @map("category_id") @db.Uuid
+  type            TransactionType
+  amountMinor     BigInt          @map("amount_minor")
+  currency        String          @default("INR") @db.VarChar(3)
+  occurredAt      DateTime        @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  note            String?
+  debtId          String?         @map("debt_id") @db.Uuid
+  recurringRuleId String?         @map("recurring_rule_id") @db.Uuid
+  archivedAt      DateTime?       @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner         OwnerUser      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  account       Account?       @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  category      Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  debt          Debt?          @relation(fields: [debtId], references: [id], onDelete: SetNull)
+  recurringRule RecurringRule? @relation(fields: [recurringRuleId], references: [id], onDelete: SetNull)
+
+  @@index([occurredAt, type])
+  @@index([ownerId, archivedAt, occurredAt])
+  @@map("transactions")
+}
+
+model Debt {
+  id              String     @id @default(uuid()) @db.Uuid
+  ownerId         String     @map("owner_id") @db.Uuid
+  title           String
+  lender          String?
+  principalMinor  BigInt     @map("principal_minor")
+  remainingMinor  BigInt     @map("remaining_minor")
+  currency        String     @default("INR") @db.VarChar(3)
+  interestRateBps Int?       @map("interest_rate_bps")
+  dueDate         DateTime?  @map("due_date") @db.Date
+  status          DebtStatus @default(ACTIVE)
+  note            String?
+  archivedAt      DateTime?  @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner    OwnerUser     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  payments Transaction[]
+
+  @@index([ownerId, status, archivedAt])
+  @@map("debts")
+}
+
+model RecurringRule {
+  id          String          @id @default(uuid()) @db.Uuid
+  ownerId     String          @map("owner_id") @db.Uuid
+  title       String
+  type        TransactionType
+  amountMinor BigInt          @map("amount_minor")
+  currency    String          @default("INR") @db.VarChar(3)
+  categoryId  String?         @map("category_id") @db.Uuid
+  accountId   String?         @map("account_id") @db.Uuid
+  cadence     Cadence
+  dayOfMonth  Int?            @map("day_of_month")
+  nextDueDate DateTime        @map("next_due_date") @db.Date
+  active      Boolean         @default(true)
+  archivedAt  DateTime?       @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner        OwnerUser     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category     Category?     @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  account      Account?      @relation(fields: [accountId], references: [id], onDelete: SetNull)
+  transactions Transaction[]
+
+  @@index([ownerId, active, nextDueDate])
+  @@map("recurring_rules")
+}
+
+// ---------------------------------------------------------------------------
+// Tasks & Reminders (2 models)
+// ---------------------------------------------------------------------------
+
+model Task {
+  id          String       @id @default(uuid()) @db.Uuid
+  ownerId     String       @map("owner_id") @db.Uuid
+  title       String
+  notes       String?
+  priority    TaskPriority @default(MEDIUM)
+  status      TaskStatus   @default(OPEN)
+  dueAt       DateTime?    @map("due_at") @db.Timestamptz(3)
+  completedAt DateTime?    @map("completed_at") @db.Timestamptz(3)
+  archivedAt  DateTime?    @map("archived_at") @db.Timestamptz(3)
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([status, dueAt])
+  @@index([ownerId, archivedAt, completedAt])
+  @@map("tasks")
+}
+
+model Reminder {
+  id              String          @id @default(uuid()) @db.Uuid
+  ownerId         String          @map("owner_id") @db.Uuid
+  title           String
+  dueAt           DateTime        @map("due_at") @db.Timestamptz(3)
+  cadence         ReminderCadence @default(NONE)
+  linkedType      EntityType?     @map("linked_type")
+  linkedId        String?         @map("linked_id") @db.Uuid
+  status          ReminderStatus  @default(ACTIVE)
+  lastCompletedAt DateTime?       @map("last_completed_at") @db.Timestamptz(3)
+  archivedAt      DateTime?       @map("archived_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([status, dueAt])
+  @@index([ownerId, archivedAt])
+  @@map("reminders")
+}
+
+// ---------------------------------------------------------------------------
+// Document Vault (1 model)
+// ---------------------------------------------------------------------------
+
+model Document {
+  id         String         @id @default(uuid()) @db.Uuid
+  ownerId    String         @map("owner_id") @db.Uuid
+  title      String
+  category   String
+  tags       String[]
+  s3Key      String         @unique @map("s3_key")
+  mimeType   String         @map("mime_type")
+  sizeBytes  Int            @map("size_bytes")
+  status     DocumentStatus @default(PENDING_UPLOAD)
+  linkedType EntityType?    @map("linked_type")
+  linkedId   String?        @map("linked_id") @db.Uuid
+  archivedAt DateTime?      @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([tags], type: Gin)
+  @@index([ownerId, status, archivedAt])
+  @@index([title])
+  @@map("documents")
+}
+
+// ---------------------------------------------------------------------------
+// Assets & Insurance (3 models)
+// ---------------------------------------------------------------------------
+
+model Asset {
+  id                String    @id @default(uuid()) @db.Uuid
+  ownerId           String    @map("owner_id") @db.Uuid
+  name              String
+  category          String
+  purchaseDate      DateTime? @map("purchase_date") @db.Date
+  purchaseCostMinor BigInt?   @map("purchase_cost_minor")
+  currency          String    @default("INR") @db.VarChar(3)
+  identifier        String?
+  metadata          Json?
+  archivedAt        DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner             OwnerUser         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  maintenanceLogs   MaintenanceLog[]
+  insurancePolicies InsurancePolicy[]
+
+  @@index([ownerId, archivedAt])
+  @@map("assets")
+}
+
+model MaintenanceLog {
+  id         String    @id @default(uuid()) @db.Uuid
+  ownerId    String    @map("owner_id") @db.Uuid
+  assetId    String    @map("asset_id") @db.Uuid
+  title      String
+  costMinor  BigInt?   @map("cost_minor")
+  currency   String    @default("INR") @db.VarChar(3)
+  servicedAt DateTime  @map("serviced_at") @db.Date
+  notes      String?
+  archivedAt DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  asset Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  @@index([assetId, servicedAt])
+  @@index([ownerId, archivedAt])
+  @@map("maintenance_logs")
+}
+
+model InsurancePolicy {
+  id            String    @id @default(uuid()) @db.Uuid
+  ownerId       String    @map("owner_id") @db.Uuid
+  title         String
+  policyType    String    @map("policy_type")
+  insurer       String
+  policyNumber  String?   @map("policy_number")
+  coverageMinor BigInt?   @map("coverage_minor")
+  premiumMinor  BigInt?   @map("premium_minor")
+  currency      String    @default("INR") @db.VarChar(3)
+  startDate     DateTime? @map("start_date") @db.Date
+  renewalDate   DateTime  @map("renewal_date") @db.Date
+  assetId       String?   @map("asset_id") @db.Uuid
+  metadata      Json?
+  archivedAt    DateTime? @map("archived_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  asset Asset?    @relation(fields: [assetId], references: [id], onDelete: SetNull)
+
+  @@index([renewalDate])
+  @@index([ownerId, archivedAt])
+  @@map("insurance_policies")
+}
+
+// ---------------------------------------------------------------------------
+// Daily Journal / Digital Diary (2 models)
+// ---------------------------------------------------------------------------
+
+model JournalEntry {
+  id         String           @id @default(uuid()) @db.Uuid
+  ownerId    String           @map("owner_id") @db.Uuid
+  entryDate  DateTime         @map("entry_date") @db.Date
+  occurredAt DateTime         @default(now()) @map("occurred_at") @db.Timestamptz(3)
+  title      String?
+  content    String
+  entryType  JournalEntryType @default(EVENT) @map("entry_type")
+  mood       String?
+  tags       String[]
+  source     ActorSource      @default(MANUAL)
+  linkedType EntityType?      @map("linked_type")
+  linkedId   String?          @map("linked_id") @db.Uuid
+  archivedAt DateTime?        @map("archived_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([entryDate, occurredAt])
+  @@index([tags], type: Gin)
+  @@index([ownerId, archivedAt])
+  @@map("journal_entries")
+}
+
+model DailySummary {
+  id               String   @id @default(uuid()) @db.Uuid
+  ownerId          String   @map("owner_id") @db.Uuid
+  summaryDate      DateTime @unique @map("summary_date") @db.Date
+  narrative        String
+  highlights       Json
+  statsSnapshot    Json     @map("stats_snapshot")
+  generatedByModel String?  @map("generated_by_model")
+  editedByOwner    Boolean  @default(false) @map("edited_by_owner")
+  generatedAt      DateTime @default(now()) @map("generated_at") @db.Timestamptz(3)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner OwnerUser @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([summaryDate])
+  @@map("daily_summaries")
+}
