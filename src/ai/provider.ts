@@ -43,7 +43,7 @@ function isRateLimitError(err: unknown): boolean {
 export function createAxProvider(config: ProviderFactoryConfig): LlmProvider {
   const modelFast =
     config.modelFast ??
-    (config.provider === 'local-ollama' ? 'llama3.2:3b' : 'llama-3.1-8b-instant');
+    (config.provider === 'local-ollama' ? 'llama3.2:3b' : 'openai/gpt-oss-20b');
   const modelStrong =
     config.modelStrong ??
     (config.provider === 'local-ollama' ? 'llama3.1:8b' : 'openai/gpt-oss-120b');
