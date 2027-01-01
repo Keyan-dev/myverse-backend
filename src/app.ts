@@ -6,12 +6,15 @@ import { createAuthRouter } from './auth/router.js';
 import type { AuthService } from './auth/service.js';
 import { type AppEnv, loadEnv } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createFinanceRouter } from './finance/router.js';
+import type { FinanceService } from './finance/service.js';
 import { createSafetyRouter } from './safety/router.js';
 import type { SafetyService } from './safety/service.js';
 
 export type AppDeps = {
   authService?: AuthService;
   safetyService?: SafetyService;
+  financeService?: FinanceService;
 };
 
 export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
@@ -54,6 +57,9 @@ export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.
     app.use('/api/auth', createAuthRouter(deps.authService));
     if (deps.safetyService) {
       app.use('/api/safety', createSafetyRouter(deps.authService, deps.safetyService));
+    }
+    if (deps.financeService) {
+      app.use('/api/finance', createFinanceRouter(deps.authService, deps.financeService));
     }
   }
 
