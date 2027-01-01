@@ -1,0 +1,48 @@
+import cors from 'cors';
+import express from 'express';
+import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
+import { type AppEnv, loadEnv } from './config/env.js';
+import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+
+export function createApp(env: AppEnv = loadEnv()): express.Express {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  app.use(helmet());
+  app.use(
+    cors({
+      origin: env.corsOrigins.length > 0 ? env.corsOrigins : env.nodeEnv !== 'production',
+      credentials: true,
+    })
+  );
+  app.use(
+    rateLimit({
+      windowMs: env.rateLimitWindowMs,
+      limit: env.rateLimitMaxRequests,
+      standardHeaders: 'draft-7',
+      legacyHeaders: false,
+      message: {
+        error: {
+          code: 'RATE_LIMITED',
+          message: 'Too many requests, please retry later',
+        },
+      },
+    })
+  );
+  app.use(express.json({ limit: '1mb' }));
+
+  app.get('/health', (_req, res) => {
+    res.status(200).json({
+      status: 'ok',
+      service: 'myverse-backend',
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
+
+  return app;
+}
