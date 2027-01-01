@@ -2,6 +2,8 @@ import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { createAssetsRouters } from './assets/router.js';
+import type { AssetsService } from './assets/service.js';
 import { createAuthRouter } from './auth/router.js';
 import type { AuthService } from './auth/service.js';
 import { type AppEnv, loadEnv } from './config/env.js';
@@ -21,6 +23,7 @@ export type AppDeps = {
   financeService?: FinanceService;
   tasksService?: TasksService;
   documentsService?: DocumentsService;
+  assetsService?: AssetsService;
 };
 
 export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
@@ -77,6 +80,14 @@ export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.
     }
     if (deps.documentsService) {
       app.use('/api/documents', createDocumentsRouter(deps.authService, deps.documentsService));
+    }
+    if (deps.assetsService) {
+      const { assetsRouter, insuranceRouter } = createAssetsRouters(
+        deps.authService,
+        deps.assetsService
+      );
+      app.use('/api/assets', assetsRouter);
+      app.use('/api/insurance', insuranceRouter);
     }
   }
 
