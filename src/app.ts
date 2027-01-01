@@ -12,6 +12,8 @@ import { createDocumentsRouter } from './documents/router.js';
 import type { DocumentsService } from './documents/service.js';
 import { createFinanceRouter } from './finance/router.js';
 import type { FinanceService } from './finance/service.js';
+import { createJournalRouter } from './journal/router.js';
+import type { JournalService } from './journal/service.js';
 import { createSafetyRouter } from './safety/router.js';
 import type { SafetyService } from './safety/service.js';
 import { createTasksRouters } from './tasks/router.js';
@@ -24,6 +26,7 @@ export type AppDeps = {
   tasksService?: TasksService;
   documentsService?: DocumentsService;
   assetsService?: AssetsService;
+  journalService?: JournalService;
 };
 
 export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
@@ -88,6 +91,9 @@ export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.
       );
       app.use('/api/assets', assetsRouter);
       app.use('/api/insurance', insuranceRouter);
+    }
+    if (deps.journalService) {
+      app.use('/api/journal', createJournalRouter(deps.authService, deps.journalService));
     }
   }
 
