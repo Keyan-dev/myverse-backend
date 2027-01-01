@@ -2,6 +2,8 @@ import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { createAiRouters } from './ai/chatRouter.js';
+import type { AiOrchestrator } from './ai/orchestrator.js';
 import { createAssetsRouters } from './assets/router.js';
 import type { AssetsService } from './assets/service.js';
 import { createAuthRouter } from './auth/router.js';
@@ -30,6 +32,7 @@ export type AppDeps = {
   assetsService?: AssetsService;
   journalService?: JournalService;
   dashboardService?: DashboardService;
+  aiOrchestrator?: AiOrchestrator;
 };
 
 export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
@@ -97,6 +100,17 @@ export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.
     }
     if (deps.journalService) {
       app.use('/api/journal', createJournalRouter(deps.authService, deps.journalService));
+    }
+    if (deps.aiOrchestrator) {
+      const { chatRouter, journalSummarizeRouter } = createAiRouters(
+        deps.authService,
+        deps.aiOrchestrator,
+        deps.journalService
+      );
+      app.use('/api/chat', chatRouter);
+      if (journalSummarizeRouter) {
+        app.use('/api/journal', journalSummarizeRouter);
+      }
     }
     if (deps.dashboardService) {
       app.use('/api', createDashboardRouter(deps.authService, deps.dashboardService));
