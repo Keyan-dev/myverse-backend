@@ -10,11 +10,14 @@ import { createFinanceRouter } from './finance/router.js';
 import type { FinanceService } from './finance/service.js';
 import { createSafetyRouter } from './safety/router.js';
 import type { SafetyService } from './safety/service.js';
+import { createTasksRouters } from './tasks/router.js';
+import type { TasksService } from './tasks/service.js';
 
 export type AppDeps = {
   authService?: AuthService;
   safetyService?: SafetyService;
   financeService?: FinanceService;
+  tasksService?: TasksService;
 };
 
 export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
@@ -60,6 +63,14 @@ export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.
     }
     if (deps.financeService) {
       app.use('/api/finance', createFinanceRouter(deps.authService, deps.financeService));
+    }
+    if (deps.tasksService) {
+      const { tasksRouter, remindersRouter } = createTasksRouters(
+        deps.authService,
+        deps.tasksService
+      );
+      app.use('/api/tasks', tasksRouter);
+      app.use('/api/reminders', remindersRouter);
     }
   }
 
