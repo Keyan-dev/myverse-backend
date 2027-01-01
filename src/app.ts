@@ -2,10 +2,16 @@ import cors from 'cors';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
+import { createAuthRouter } from './auth/router.js';
+import type { AuthService } from './auth/service.js';
 import { type AppEnv, loadEnv } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
 
-export function createApp(env: AppEnv = loadEnv()): express.Express {
+export type AppDeps = {
+  authService?: AuthService;
+};
+
+export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -40,6 +46,10 @@ export function createApp(env: AppEnv = loadEnv()): express.Express {
       timestamp: new Date().toISOString(),
     });
   });
+
+  if (deps.authService) {
+    app.use('/api/auth', createAuthRouter(deps.authService));
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
