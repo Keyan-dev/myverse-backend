@@ -6,6 +6,8 @@ import { createAuthRouter } from './auth/router.js';
 import type { AuthService } from './auth/service.js';
 import { type AppEnv, loadEnv } from './config/env.js';
 import { errorHandler, notFoundHandler } from './middleware/errorHandler.js';
+import { createDocumentsRouter } from './documents/router.js';
+import type { DocumentsService } from './documents/service.js';
 import { createFinanceRouter } from './finance/router.js';
 import type { FinanceService } from './finance/service.js';
 import { createSafetyRouter } from './safety/router.js';
@@ -18,6 +20,7 @@ export type AppDeps = {
   safetyService?: SafetyService;
   financeService?: FinanceService;
   tasksService?: TasksService;
+  documentsService?: DocumentsService;
 };
 
 export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.Express {
@@ -71,6 +74,9 @@ export function createApp(env: AppEnv = loadEnv(), deps: AppDeps = {}): express.
       );
       app.use('/api/tasks', tasksRouter);
       app.use('/api/reminders', remindersRouter);
+    }
+    if (deps.documentsService) {
+      app.use('/api/documents', createDocumentsRouter(deps.authService, deps.documentsService));
     }
   }
 
