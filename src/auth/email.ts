@@ -20,7 +20,14 @@ export function createResendEmailSender(apiKey: string, fromEmail: string): Emai
       });
 
       if (!res.ok) {
-        throw new Error(`Email OTP delivery failed with HTTP ${res.status}`);
+        let detail = '';
+        try {
+          const errBody = (await res.json()) as { message?: string; name?: string };
+          detail = errBody.message ? ` (${errBody.name ? `${errBody.name}: ` : ''}${errBody.message})` : '';
+        } catch {
+          // Ignore non-JSON error body
+        }
+        throw new Error(`Email OTP delivery failed with HTTP ${res.status}${detail}`);
       }
     },
   };

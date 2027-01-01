@@ -78,7 +78,7 @@ export function createAxProvider(config: ProviderFactoryConfig): LlmProvider {
     'systemPrompt:string, conversation:string, availableTools:string -> reply:string "Helpful grounded reply; ask a concise follow-up if required fields are missing", toolCallsJson:string "JSON array of {name,args} tool calls using only availableTools, or []"'
   );
   const summarySig = ax(
-    'date:string, exactStatsJson:string, journalEntries:string, completedTasks:string -> narrative:string "Concise warm diary summary using ONLY the exact provided stats and entries", highlights:string[] "Short bullet highlights"'
+    'journalDate:string, exactStatsJson:string, journalEntries:string, completedTasks:string -> narrative:string "Concise warm diary summary using ONLY the exact provided stats and entries", highlights:string[] "Short bullet highlights"'
   );
 
   return {
@@ -144,7 +144,7 @@ export function createAxProvider(config: ProviderFactoryConfig): LlmProvider {
     async summarizeDay(input: DaySummaryPromptInput): Promise<DaySummaryOutput> {
       try {
         const res = await summarySig.forward(strongClient, {
-          date: input.date,
+          journalDate: input.date,
           exactStatsJson: JSON.stringify(input.statsSnapshot),
           journalEntries: input.entries
             .map((e) => `[${e.entryType}] ${e.title ? `${e.title}: ` : ''}${e.content}${e.mood ? ` (mood: ${e.mood})` : ''}`)
